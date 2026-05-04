@@ -1,0 +1,89 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import requests
+import json
+import os
+
+API_URL = "https://api.exchangerate-api.com/v4/latest/"
+HISTORY_FILE = "history.json"
+
+
+class App:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Currency Converter")
+
+        self.currencies = ["USD", "EUR", "RUB", "GBP", "JPY"]
+        self.history = []
+
+        ttk.Label(root, text="Amount").grid(row=0, column=0)
+        self.amount = tk.Entry(root)
+        self.amount.grid(row=0, column=1)
+
+        ttk.Label(root, text="From").grid(row=1, column=0)
+        self.from_cur = ttk.Combobox(root, values=self.currencies)
+        self.from_cur.set("USD")
+        self.from_cur.grid(row=1, column=1)
+
+        ttk.Label(root, text="To").grid(row=2, column=0)
+        self.to_cur = ttk.Combobox(root, values=self.currencies)
+        self.to_cur.set("EUR")
+        self.to_cur.grid(row=2, column=1)
+
+        tk.Button(root, text="Convert", command=self.convert).grid(row=3, column=0, columnspan=2)
+
+        self.result = ttk.Label(root, text="Result:")
+        self.result.grid(row=4, column=0, columnspan=2)
+
+        self.table = ttk.Treeview(root, columns=("from", "to", "amount", "result"), show="headings")
+        for col in ("from", "to", "amount", "result"):
+            self.table.heading(col, text=col)
+        self.table.grid(row=5, column=0, columnspan=2)
+
+        tk.Button(root, text="Save", command=self.save).grid(row=6, column=0)
+        tk.Button(root, text="Load", command=self.load).grid(row=6, column=1)
+
+    def valid(self, val):
+        try:
+            return float(val) > 0
+        except:
+            return False
+
+    def convert(self):
+        val = self.amount.get()
+        if not self.valid(val):
+            messagebox.showerror("Error", "Введите положительное число")
+            return
+
+        val = float(val)
+        f, t = self.from_cur.get(), self.to_cur.get()
+
+        try:
+            data = requests.get(API_URL + f).json()
+            res = val * data["rates"][t]
+            self.result.config(text=f"Result: {res:.2f}")
+
+            record = (f, t, val, round(res, 2))
+            self.history.append(record)
+            self.table.insert("", tk.END, values=record)
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+
+    def save(self):
+        with open(HISTORY_FILE, "w") as f:
+            json.dump(self.history, f)
+
+    def load(self):
+        if not os.path.exists(HISTORY_FILE):
+            return
+        with open(HISTORY_FILE, "r") as f:
+            self.history = json.load(f)
+
+        self.table.delete(*self.table.get_children())
+        for r in self.history:
+            self.table.insert("", tk.END, values=r)
+
+
+root = tk.Tk()
+App(root)
+root.mainloop()
